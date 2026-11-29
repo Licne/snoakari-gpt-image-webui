@@ -6,7 +6,7 @@ description: Caller client for the user's local SnoAkari gpt-image WebUI service
 # SnoAkari gpt-image WebUI Caller
 
 Use `scripts/webui_cli.py` to call the user's local SnoAkari gpt-image WebUI (`http://127.0.0.1:8787`, or `GPT_IMAGE_WEBUI_URL`).
-If the local WebUI is not running yet, `webui_cli.py` **automatically launches `app.py --no-browser` silently in the background** and waits for it to become ready (resolving the project folder via `--webui-dir`, `GPT_IMAGE_WEBUI_DIR`, `webui_path.txt`, or the parent repo) — no manual launch needed.
+If the local WebUI is not running yet, `webui_cli.py` tries to launch `app.py --no-browser` silently in the background (resolving the project folder via `--webui-dir`, `GPT_IMAGE_WEBUI_DIR`, `webui_path.txt`, or the parent repo). If the path cannot be found (`needs_webui_start: true`), ask the user either to start WebUI manually (`python app.py` / `启动WebUI.bat`) or to provide their local `snoakari-gpt-image-webui` folder path so you can pass `--webui-dir <path>` to start it for them.
 
 ## Core Safety & Budget Guardrails (MANDATORY)
 

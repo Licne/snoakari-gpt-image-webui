@@ -139,7 +139,12 @@ def _req(server, path, method="GET", body=None, timeout=30):
     except urllib.error.URLError as e:
         return {
             "ok": False,
-            "error": f"无法连接到本地 gpt-image WebUI（{server}）：{e.reason}。请先启动 python app.py 或双击 启动WebUI.bat。",
+            "error": (
+                f"无法连接到本地 gpt-image WebUI（{server}）：{e.reason}。"
+                "请手动启动项目（运行 python app.py 或双击 启动WebUI.bat），"
+                "或告知项目本地路径（传入 --webui-dir <路径>）由 AI 帮忙后台静默启动。"
+            ),
+            "needs_webui_start": True,
             "do_not_auto_retry": True,
         }
     except Exception as e:
