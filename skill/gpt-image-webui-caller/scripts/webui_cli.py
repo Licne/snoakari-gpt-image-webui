@@ -12,9 +12,11 @@ SnoAkari gpt-image WebUI Caller CLI（零依赖纯标准库）
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 DEFAULT_SERVER = os.environ.get("GPT_IMAGE_WEBUI_URL", "http://127.0.0.1:8787").rstrip("/")
@@ -25,6 +27,86 @@ _LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def _emit(obj, code=0):
     print(json.dumps(obj, ensure_ascii=False, indent=2))
     raise SystemExit(code)
+
+
+def _find_webui_dir(explicit_dir=""):
+    candidates = []
+    if explicit_dir:
+        candidates.append(explicit_dir)
+    env_dir = os.environ.get("GPT_IMAGE_WEBUI_DIR", "").strip()
+    if env_dir:
+        candidates.append(env_dir)
+    skill_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path_file = os.path.join(skill_root, "webui_path.txt")
+    if os.path.isfile(path_file):
+        try:
+            with open(path_file, encoding="utf-8-sig") as f:
+                p = f.read().strip()
+            if p:
+                candidates.append(p)
+        except Exception:
+            pass
+    # 仓库内直接运行时的相对路径：skill/gpt-image-webui-caller/scripts/webui_cli.py -> repo root
+    candidates.append(os.path.dirname(os.path.dirname(skill_root)))
+    for d in candidates:
+        if d and os.path.isfile(os.path.join(d, "app.py")):
+            return os.path.abspath(d)
+    return ""
+
+
+def _is_server_alive(server, timeout=1.5):
+    try:
+        req = urllib.request.Request(server.rstrip("/") + "/api/agent/info", method="GET")
+        with _LOCAL_OPENER.open(req, timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def _ensure_server(server, webui_dir="", auto_start=True):
+    if _is_server_alive(server):
+        return True
+    if not auto_start:
+        return False
+    parsed = urllib.parse.urlsplit(server)
+    host = (parsed.hostname or "").lower()
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return False
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    bind_host = "127.0.0.1" if host == "localhost" else host
+    wdir = _find_webui_dir(webui_dir)
+    if not wdir:
+        return False
+    app_py = os.path.join(wdir, "app.py")
+    cmd = [sys.executable, app_py, "--host", bind_host, "--port", str(port), "--no-browser"]
+    print(f"[webui_cli] 检测到本地 WebUI 未运行，正在后台静默启动（{server}）…", file=sys.stderr, flush=True)
+    kwargs = {
+        "cwd": wdir,
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "close_fds": True,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = (
+            subprocess.DETACHED_PROCESS
+            | subprocess.CREATE_NEW_PROCESS_GROUP
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        )
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        subprocess.Popen(cmd, **kwargs)
+    except Exception as e:
+        print(f"[webui_cli] 自动启动失败：{e}", file=sys.stderr, flush=True)
+        return False
+    deadline = time.time() + 6.0
+    while time.time() < deadline:
+        time.sleep(0.25)
+        if _is_server_alive(server, timeout=1.0):
+            print("[webui_cli] 本地 WebUI 已就绪", file=sys.stderr, flush=True)
+            return True
+    return False
 
 
 def _req(server, path, method="GET", body=None, timeout=30):
@@ -210,6 +292,8 @@ def _build_gen_payload(args, mode):
 def main():
     parser = argparse.ArgumentParser(description="SnoAkari gpt-image WebUI Caller CLI")
     parser.add_argument("--server", default=DEFAULT_SERVER, help=f"WebUI 地址（默认 {DEFAULT_SERVER}）")
+    parser.add_argument("--webui-dir", default="", help="WebUI 项目根目录（未启动时自动拉起 app.py 用）")
+    parser.add_argument("--no-auto-start", action="store_true", help="服务未运行时不自动后台启动")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("info", help="查询可用分组、模型、尺寸与收藏夹")
@@ -226,6 +310,7 @@ def main():
     p_edit.add_argument("--mask", default="", help="可选 PNG 蒙版路径")
 
     args = parser.parse_args()
+    _ensure_server(args.server, webui_dir=args.webui_dir, auto_start=not args.no_auto_start)
     if args.cmd == "info":
         res = _req(args.server, "/api/agent/info")
         _emit(res, code=0 if res.get("ok") else 1)
