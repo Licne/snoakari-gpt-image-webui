@@ -14,6 +14,13 @@ from .jobs import (_ACTIVE_JOBS, _JOBS_LOCK, _bg_finish, _bg_phase, _register_jo
 from .network import api_request
 from .storage import FORMATS, IMG_EXTS, OUTPUT_DIR, SIZE_PRESETS, log, save_meta_entries
 
+
+class DownloadFailedError(RuntimeError):
+    """上游已成功出图返回直链，但下载图片字节失败（绝不可重新触发生成计费）"""
+    def __init__(self, msg, rescue_url=""):
+        super().__init__(msg)
+        self.rescue_url = rescue_url
+
 def build_multipart(fields, files):
     """fields: dict; files: [(fieldname, filename, mime, bytes), ...]"""
     boundary = "----GPTImageWebUI" + uuid.uuid4().hex
@@ -81,7 +88,7 @@ def fs_safe(s):
     return re.sub(r'[\\/:*?"<>|\s]+', "_", str(s or "")).strip("_") or "x"
 
 
-def save_images(resp_json, fmt, prefix="", job_id=""):
+def save_images(resp_json, fmt, prefix="", job_id="", opener=None):
     """解析响应（b64_json 或 url），落盘并返回 [{name,url,bytes}]。
     扩展名按实际字节魔数判断（中转站可能无视 output_format 始终返回 PNG）。
     prefix 附加在时间戳前，形如 档位_模型_分组。"""
@@ -101,16 +108,27 @@ def save_images(resp_json, fmt, prefix="", job_id=""):
                 if now - _last["t"] >= 1:
                     _last["t"] = now
                     _bg_phase(job_id, "downloading", dl_bytes=got, dl_total=total)
-            try:
-                t_dl = time.time()
-                blob = fetch_bytes(item["url"], job_id, progress_cb=_cb)
-                log(f"第 {idx} 张下载完成，耗时 {round(time.time() - t_dl, 1)}s")
-            except ValueError:
-                raise  # 「已中止」原样上抛，任务面板按已中止收尾
-            except Exception as e:
-                raise RuntimeError(
-                    f"第 {idx} 张结果图下载失败：{e}\n"
-                    f"图片很可能已在中转站生成（已计费），请尽快到中转站后台取回，直链：{item['url']}")
+            blob = None
+            last_err = None
+            for dl_try in range(3):
+                try:
+                    t_dl = time.time()
+                    blob = fetch_bytes(item["url"], job_id, progress_cb=_cb, opener=opener)
+                    log(f"第 {idx} 张下载完成，耗时 {round(time.time() - t_dl, 1)}s")
+                    break
+                except ValueError:
+                    raise  # 「已中止」原样上抛，任务面板按已中止收尾
+                except Exception as e:
+                    last_err = e
+                    if dl_try < 2:
+                        wait_s = 2 * (dl_try + 1)
+                        log(f"第 {idx} 张下载失败（第 {dl_try + 1}/3 次）：{e}，{wait_s}s 后重试下载同一链接")
+                        time.sleep(wait_s)
+            if blob is None:
+                raise DownloadFailedError(
+                    f"第 {idx} 张结果图下载失败：{last_err}\n"
+                    f"图片很可能已在中转站生成（已计费），请尽快到中转站后台取回，直链：{item['url']}",
+                    rescue_url=item["url"])
         else:
             continue
         stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -123,9 +141,10 @@ def save_images(resp_json, fmt, prefix="", job_id=""):
     return results
 
 
-def _common_params(p):
-    """从 payload 提取可选公共参数（只带用户显式设置的）"""
+def _common_params(p, mode="gen"):
+    """从 payload 提取可选公共参数（只带用户显式设置的），并记录因条件不符被忽略的参数"""
     out = {}
+    ignored = {}
     quality = (p.get("quality") or "").strip()
     if quality and quality != "auto":
         out["quality"] = quality
@@ -137,20 +156,27 @@ def _common_params(p):
             try:
                 out["output_compression"] = max(0, min(100, int(comp)))
             except (TypeError, ValueError):
-                pass
+                ignored["output_compression"] = "非有效整数，已忽略"
+    else:
+        if p.get("output_compression") is not None:
+            ignored["output_compression"] = "仅 jpeg/webp 格式生效，png 下已忽略"
     moderation = (p.get("moderation") or "").strip()
     if moderation and moderation != "auto":
         out["moderation"] = moderation
     background = (p.get("background") or "").strip()
     if background and background != "auto":
-        out["background"] = background
-        if background == "transparent" and fmt == "jpeg":
-            raise ValueError("透明背景（background=transparent）不支持 jpeg 输出，请改用 png 或 webp")
-    return out
+        if mode == "edit":
+            ignored["background"] = "改图模式不支持 background，已忽略"
+        elif background == "transparent" and fmt == "jpeg":
+            ignored["background"] = "jpeg 不支持透明背景，已忽略"
+        else:
+            out["background"] = background
+    return out, ignored
 
-def do_generate(cfg, payload):
+
+def do_generate(cfg, payload, opener=None):
     """payload: {mode, prompt, model, size, n, quality, background,
-                 output_format, output_compression, moderation, images, mask}"""
+                 output_format, output_compression, moderation, extra_params, images, mask}"""
     mode = payload.get("mode", "gen")
     prompt = (payload.get("prompt") or "").strip()
     if not prompt:
@@ -167,13 +193,28 @@ def do_generate(cfg, payload):
     except (TypeError, ValueError):
         n = 1
     fmt = (payload.get("output_format") or "png").strip() if (payload.get("output_format") or "png").strip() in FORMATS else "png"
-    extra = _common_params(payload)
+    extra, ignored_params = _common_params(payload, mode=mode)
     # 模型系列参数差异：quality/background/output_format/moderation 为 gpt-image 专属，
     # nano-banana / gemini / grok 等系列仅支持 size/n/prompt 等基础参数，多余字段会被上游 400
     if not model.lower().startswith("gpt-image"):
         if extra:
+            for k in sorted(extra):
+                ignored_params[k] = f"模型 {model} 非 gpt-image 系列，已自动过滤防上游 400"
             log(f"模型 {model} 非 gpt-image 系列，忽略专属参数：{sorted(extra)}")
         extra = {}
+
+    # 透传调用方显式提供的扩展参数（适配中转站或新模型特有字段，禁止覆盖核心字段）
+    raw_ext = payload.get("extra_params")
+    if isinstance(raw_ext, dict):
+        reserved = {"model", "prompt", "size", "n", "image", "image[]", "mask"}
+        for k, v in raw_ext.items():
+            ks = str(k or "").strip()
+            if not ks or v is None:
+                continue
+            if ks in reserved:
+                ignored_params[ks] = "为核心保留字段，不可通过 extra_params 覆盖"
+            else:
+                extra[ks] = v
 
     if not cfg.get("api_key"):
         raise ValueError("未配置 API 密钥，请先点击右上角 ⚙ 设置分组密钥")
@@ -189,7 +230,7 @@ def do_generate(cfg, payload):
         headers = dict(auth, **{"Content-Type": "application/json"})
         pshow = prompt[:30] + ("…" if len(prompt) > 30 else "")
         log(f"开始生成 | 文生图 | 模型={model} 尺寸={size} 张数={n} 代理={cfg.get('proxy') or '直连'} | {pshow}")
-        with api_request(f"{cfg['base_url']}/v1/images/generations", headers, data) as r:
+        with api_request(f"{cfg['base_url']}/v1/images/generations", headers, data, opener=opener) as r:
             _register_resp(job_id, r)
             resp_json = read_response(r, job_id)
     else:  # edit
@@ -221,12 +262,12 @@ def do_generate(cfg, payload):
         pshow = prompt[:30] + ("…" if len(prompt) > 30 else "")
         log(f"开始生成 | 改图 | 模型={model} 尺寸={size} 张数={n} 输入图={len(imgs[:16])}张 代理={cfg.get('proxy') or '直连'}"
             + (" 带蒙版" if mask else "") + f" | {pshow}")
-        with api_request(f"{cfg['base_url']}/v1/images/edits", headers, body) as r:
+        with api_request(f"{cfg['base_url']}/v1/images/edits", headers, body, opener=opener) as r:
             _register_resp(job_id, r)
             resp_json = read_response(r, job_id)
 
     name_prefix = f"{fs_safe(size_tier(size))}_{fs_safe(model)}_{fs_safe(cfg.get('group') or '')}"
-    images = save_images(resp_json, fmt, prefix=name_prefix, job_id=job_id)
+    images = save_images(resp_json, fmt, prefix=name_prefix, job_id=job_id, opener=opener)
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     out = []
     meta_entries = {}
@@ -257,8 +298,11 @@ def do_generate(cfg, payload):
         + (f" | 用量 {json.dumps(usage, ensure_ascii=False)}" if usage else ""))
     for img in out:
         log(f"  保存 outputs/{img['name']}（{img['size'] // 1024} KB）")
+    sent_params = {"mode": mode, "model": model, "size": size, "n": n}
+    sent_params.update(extra)
     return {"ok": True, "elapsed": elapsed, "usage": usage,
-            "model": model, "size": size, "images": out}
+            "model": model, "size": size, "images": out,
+            "sent_params": sent_params, "ignored_params": ignored_params}
 
 
 

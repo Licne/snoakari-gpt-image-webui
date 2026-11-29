@@ -34,11 +34,11 @@ def set_proxy(proxy):
     _opener = _make_opener((proxy or "").strip())
 
 
-def open_url(req, timeout=REQUEST_TIMEOUT):
-    return _opener.open(req, timeout=timeout)
+def open_url(req, timeout=REQUEST_TIMEOUT, opener=None):
+    return (opener or _opener).open(req, timeout=timeout)
 
 
-def api_request(url, headers, data=None, timeout=REQUEST_TIMEOUT):
+def api_request(url, headers, data=None, timeout=REQUEST_TIMEOUT, opener=None):
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    return open_url(req, timeout=timeout)
+    return open_url(req, timeout=timeout, opener=opener)
 

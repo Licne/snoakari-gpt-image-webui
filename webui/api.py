@@ -15,6 +15,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler
 
+from . import agent as AG
 from . import collections as CL
 from .generate import do_generate, run_bg_generate
 from .jobs import (_ACTIVE_JOBS, _BG_JOBS, _JOBS_LOCK, _bg_register,
@@ -181,6 +182,25 @@ class ApiMixin(BaseHTTPRequestHandler):
                     items.append(it)
             items.sort(key=lambda x: -x["mtime"])
             self._send(200, items[:500] if sel is not None else items[:200])
+        elif self.path == "/api/agent/info":
+            if not AG.is_loopback(self.client_address[0]):
+                return self._send(403, {"error": "Agent API 仅允许本机回环调用"})
+            self._send(200, AG.get_agent_info(self.server.app_config))
+        elif self.path.startswith("/api/agent/probe"):
+            if not AG.is_loopback(self.client_address[0]):
+                return self._send(403, {"error": "Agent API 仅允许本机回环调用"})
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            fresh = (qs.get("fresh") or [""])[0] in ("1", "true", "yes")
+            res = AG.probe_groups(self.server.app_config, fresh=fresh)
+            self._send(200, {"ok": True, "results": res})
+        elif self.path.startswith("/api/agent/jobs/"):
+            if not AG.is_loopback(self.client_address[0]):
+                return self._send(403, {"error": "Agent API 仅允许本机回环调用"})
+            jid = urllib.parse.unquote(self.path[len("/api/agent/jobs/"):]).split("?", 1)[0].strip()
+            job = AG.get_agent_job(jid)
+            if job is None:
+                return self._send(404, {"error": "任务不存在"})
+            self._send(200, job)
         elif self.path == "/api/collections":
             self._send(200, CL.list_collections())
         elif self.path.startswith("/api/collections/export"):
@@ -685,6 +705,22 @@ class ApiMixin(BaseHTTPRequestHandler):
                 for k in [k for k, v in _BG_JOBS.items() if v["status"] != "running"]:
                     _BG_JOBS.pop(k, None)
             self._send(200, {"ok": True})
+            return
+
+        if path == "/api/agent/generate":
+            if not AG.is_loopback(self.client_address[0]):
+                return self._send(403, {"error": "Agent API 仅允许本机回环调用"})
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > 2 * 1024 * 1024:
+                    return self._send(413, {"error": "请求体过大（请通过 image_paths 传本机路径）"})
+                p = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                res = AG.submit_agent_job(self.server.app_config, p)
+                self._send(200, res)
+            except ValueError as e:
+                self._send(200, {"ok": False, "error": str(e), "do_not_auto_retry": True})
+            except Exception as e:
+                self._send(200, {"ok": False, "error": f"{type(e).__name__}: {e}", "do_not_auto_retry": True})
             return
 
         if path != "/api/generate":

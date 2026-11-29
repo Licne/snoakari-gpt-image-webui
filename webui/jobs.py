@@ -130,7 +130,12 @@ def read_response(resp, job_id=""):
             resp.close()
         except Exception:
             pass
-    return json.loads(bytes(buf).decode("utf-8"))
+    raw = bytes(buf).decode("utf-8", "replace")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        snippet = raw.strip()[:500] or "(空响应)"
+        raise RuntimeError(f"上游返回非 JSON 内容：{snippet}") from None
 
 
 def _job_cancelled(job_id):
@@ -141,12 +146,12 @@ def _job_cancelled(job_id):
         return e is not None and e["cancelled"]
 
 
-def fetch_bytes(url, job_id="", progress_cb=None):
+def fetch_bytes(url, job_id="", progress_cb=None, opener=None):
     """分块下载；job_id 支持中止，progress_cb(已收字节, 总字节|None) 支持进度上报"""
     if _job_cancelled(job_id):
         raise ValueError("已中止")
     req = urllib.request.Request(url, headers={"User-Agent": f"gpt-image-webui/{APP_VER}"})
-    r = open_url(req, timeout=REQUEST_TIMEOUT)
+    r = open_url(req, timeout=REQUEST_TIMEOUT, opener=opener)
     # 注册响应对象，中止时直接 close 强断阻塞中的读
     if job_id:
         with _JOBS_LOCK:
