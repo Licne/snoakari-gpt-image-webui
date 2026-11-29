@@ -55,6 +55,17 @@ Windows 双击 `启动WebUI.bat` 即可，浏览器自动打开 http://127.0.0.1
 - **端口占用**：改用 `python app.py --port 9000`
 - **走代理**：⚙ 设置填 `http://127.0.0.1:端口`
 
+## AI Agent 调用（Skill）
+
+项目内置本机回环专用接口（`/api/agent/info`、`/api/agent/probe`、`/api/agent/generate`、`/api/agent/jobs/<id>`）与配套零依赖 Skill：[skill/gpt-image-webui-caller/](skill/gpt-image-webui-caller/SKILL.md)。
+
+- **安装 Skill**：将 `skill/gpt-image-webui-caller/` 复制到你的 AI 工具全局 Skill 目录（如 Antigravity 的 `~/.gemini/config/skills/`）；如需 AI 在服务未运行时自动拉起，可在该 Skill 目录下新建 `webui_path.txt` 写入本项目路径（或通过 `--webui-dir` 传入），拉起时会打开**可见的独立控制台窗口**，不隐藏后台进程。
+- **安全与防烧钱机制**：
+  - 仅允许 `127.0.0.1` / `::1` 本机回环调用，密钥零暴露；
+  - 严禁调用方读写 `data/` 私有目录，成图自动复制干净副本至 `exports/agent/`（或 `--output-dir`）交付；
+  - 生图前零 Token 并发探活择优，失败按上限（硬封顶 ≤ 2 次）换组补救，触达上限立刻熔断并带出 `do_not_auto_retry: true`（已计费直链下载失败提供 `rescue_url` 且禁止重跑）；
+  - 不兼容参数自动过滤并在返回的 `sent_params` / `ignored_params` 中如实提示，支持 `--extra-param` / `--extra-json` 透传扩展字段。
+
 ## 更新日志
 
 见 [CHANGELOG.md](CHANGELOG.md)。

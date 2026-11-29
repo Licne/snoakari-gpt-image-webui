@@ -1,3 +1,12 @@
+## Unreleased（2026-11-29）
+
+### Added
+
+- **AI Agent 本地调用 API**（`webui/agent.py` + `/api/agent/*`）：仅限本机回环调用，支持零 Token 并发探活择优（60 秒缓存）、有边界换组重试（硬封顶 ≤ 2 次，含 `do_not_auto_retry` 熔断与已计费 `rescue_url` 保护）、以及与 `data/` 彻底隔离的 `exports/agent/` 交付目录
+- **配套 Skill**（`skill/gpt-image-webui-caller/`）：零依赖 CLI 客户端（`info` / `probe` / `generate` / `edit`），支持 `--prompt-file`、`--extra-param` / `--extra-json` 透传扩展参数；服务未启动时支持以**可见独立控制台窗口**自动拉起（不隐藏后台进程）或引导用户提供路径
+- **轻量参数兼容与透明回报**：遇到明确不兼容参数（如改图 `background`、`png` 压缩率、`jpeg` 透明底、非 `gpt-image` 专属参数）自动忽略并正常出图，返回 `sent_params` 与 `ignored_params`
+- **URL 结果下载容错 & 非 JSON 原文保留**：结果直链下载失败自动重试 3 次，非 JSON 上游响应保留前 500 字符原文便于排查
+
 ## 2.2.13（2026-11-26）
 
 - 导出重构：移除图片「下载」「本地查看」，改为「导出」——复制到项目根 `exports/` 目录并自动打开文件夹，不改动 `data/` 原数据（支持 Windows/macOS/Linux）

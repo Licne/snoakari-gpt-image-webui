@@ -79,19 +79,13 @@ def _ensure_server(server, webui_dir="", auto_start=True):
         return False
     app_py = os.path.join(wdir, "app.py")
     cmd = [sys.executable, app_py, "--host", bind_host, "--port", str(port), "--no-browser"]
-    print(f"[webui_cli] 检测到本地 WebUI 未运行，正在后台静默启动（{server}）…", file=sys.stderr, flush=True)
-    kwargs = {
-        "cwd": wdir,
-        "stdin": subprocess.DEVNULL,
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
-        "close_fds": True,
-    }
+    print(f"[webui_cli] 检测到本地 WebUI 未运行，正在打开独立控制台窗口启动（{server}）…", file=sys.stderr, flush=True)
+    kwargs = {"cwd": wdir}
     if os.name == "nt":
+        # 始终保持可见控制台窗口，方便用户实时查看日志与随时关闭（不隐藏后台进程）
         kwargs["creationflags"] = (
-            subprocess.DETACHED_PROCESS
+            subprocess.CREATE_NEW_CONSOLE
             | subprocess.CREATE_NEW_PROCESS_GROUP
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0)
         )
     else:
         kwargs["start_new_session"] = True
@@ -142,7 +136,7 @@ def _req(server, path, method="GET", body=None, timeout=30):
             "error": (
                 f"无法连接到本地 gpt-image WebUI（{server}）：{e.reason}。"
                 "请手动启动项目（运行 python app.py 或双击 启动WebUI.bat），"
-                "或告知项目本地路径（传入 --webui-dir <路径>）由 AI 帮忙后台静默启动。"
+                "或告知项目本地路径（传入 --webui-dir <路径>）由 AI 打开独立控制台窗口帮忙启动。"
             ),
             "needs_webui_start": True,
             "do_not_auto_retry": True,
