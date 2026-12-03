@@ -1,12 +1,21 @@
-## Unreleased（2026-11-29）
+## 2.3.0（2026-12-03）
 
 ### Added
 
 - **AI Agent 本地调用 API**（`webui/agent.py` + `/api/agent/*`）：仅限本机回环调用，支持零 Token 并发探活择优（60 秒缓存）、有边界换组重试（硬封顶 ≤ 2 次，含 `do_not_auto_retry` 熔断与已计费 `rescue_url` 保护）、以及与 `data/` 彻底隔离的 `exports/agent/` 交付目录
-- **配套 Skill**（`skill/gpt-image-webui-caller/`）：零依赖 CLI 客户端（`info` / `probe` / `generate` / `edit`），支持 `--prompt-file`、`--extra-param` / `--extra-json` 透传扩展参数；服务未启动时支持以**可见独立控制台窗口**自动拉起（不隐藏后台进程）或引导用户提供路径
+- **配套 Skill**（`skill/gpt-image-webui-caller/`）：零依赖 CLI 客户端（`info` / `probe` / `generate` / `edit`），支持 `--prompt-file`、`--extra-param` / `--extra-json` 透传扩展参数；服务未启动时支持以**可见独立控制台窗口**自动拉起或引导用户提供路径
+- **可选二次元降噪桥接（gpt-anime-denoise）**：新增 `webui/denoise.py` 与 `/api/denoise/*`，在 ⚙ 设置填写外部工具目录后自动 AST 解析其 `METHODS` 方案列表，卡片与灯箱出现「✨ 降噪」按钮，通过子进程调用对方独立 `.venv` 去除二次元鱼鳞纹理，另存 `_denoise.png` 并继承原图元数据
+- **回收站**：支持图片先移入 `data/trash/`、在作品管理中预览/还原（恢复原收藏夹关联）或永久删除/清空
+- **本地提示词与参数记录**：仅存于本地 `data/meta.json`（绝不写入图片二进制文件），灯箱支持查看提示词与一键「复用参数」
+- **蒙版编辑器升级**：新增画笔/橡皮擦切换与 `Ctrl+Z` 多步撤销；支持 `Ctrl+V` 直接粘贴参考图与 `Ctrl+Enter` 快捷生成
+- **分组记忆模型 & 接口测速**：每个分组记住上次使用的模型；拉取模型列表显示零 Token 往返延迟（ms）
+
+### Changed & Fixed
+
+- **前端 UI 与滚动性能优化**：侧栏生成区吸底、页顶常驻任务入口、灯箱左右切图与操作栏、浏览器端 IndexedDB 缩略图缓存 + 自动无限滚动、`/outputs/` HTTP ETag 缓存，消除 2K/4K 大图列表滚动卡顿
 - **轻量参数兼容与透明回报**：遇到明确不兼容参数（如改图 `background`、`png` 压缩率、`jpeg` 透明底、非 `gpt-image` 专属参数）自动忽略并正常出图，返回 `sent_params` 与 `ignored_params`
 - **URL 结果下载容错 & 非 JSON 原文保留**：结果直链下载失败自动重试 3 次，非 JSON 上游响应保留前 500 字符原文便于排查
-- **可选二次元降噪桥接（gpt-anime-denoise）**：新增 `webui/denoise.py` 与 `/api/denoise/*`，在 ⚙ 设置填写外部工具目录后自动 AST 解析其 `METHODS` 方案列表，卡片与灯箱出现「✨ 降噪」按钮，通过子进程调用对方独立 `.venv` 去除二次元鱼鳞纹理，另存 `_denoise.png` 并继承原图元数据
+- 修复 `/api/export` 缺少 `return`、任务删除、代理切换未同步下载器、并发锁与 HTML 转义等多处细节问题，并清理 v1 遗留接口
 
 ## 2.2.13（2026-11-26）
 
