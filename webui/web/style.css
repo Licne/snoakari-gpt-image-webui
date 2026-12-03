@@ -148,22 +148,19 @@ h2 { font-size:14px; color:var(--muted); font-weight:600; margin:0; }
   opacity:0; transition:opacity .12s, background .12s, color .12s; }
 .card:hover .trashBtn, .trashBtn:focus-visible { opacity:1; }
 .trashBtn:hover { background:rgba(127,29,29,.88); border-color:rgba(248,113,113,.5); color:#fecaca; }
-.dnBadge { position:absolute; bottom:6px; left:6px; padding:2px 7px; border-radius:999px;
-  background:rgba(16,185,129,.88); color:#06231a; font-size:10.5px; font-weight:700;
-  line-height:1.4; pointer-events:none; box-shadow:0 2px 6px rgba(0,0,0,.35); }
-.dnBadge.pro { background:rgba(56,189,248,.9); color:#082032; }
-.dnActs { position:absolute; bottom:6px; right:6px; display:flex; gap:4px; opacity:0; transition:opacity .12s; }
-.card:hover .dnActs, .dnActs:focus-within, .dnActs.busy { opacity:1; }
-.denoiseBtn { height:24px; padding:0 8px; border-radius:999px;
-  border:1px solid rgba(52,211,153,.4); background:rgba(17,20,19,.84); color:var(--text);
-  font-size:11px; line-height:22px; cursor:pointer;
-  transition:background .12s, border-color .12s, color .12s; }
-.denoiseBtn.pro { border-color:rgba(56,189,248,.45); }
-.denoiseBtn:hover:not(:disabled) { background:rgba(16,185,129,.92); border-color:var(--acc); color:#06231a; font-weight:600; }
-.denoiseBtn.pro:hover:not(:disabled) { background:rgba(56,189,248,.92); border-color:#38bdf8; color:#082032; }
+.dnActs { position:absolute; left:8px; right:8px; bottom:8px; display:flex; align-items:stretch;
+  border-radius:8px; overflow:hidden; background:rgba(15,19,17,.88);
+  border:1px solid rgba(255,255,255,.12); box-shadow:0 4px 14px rgba(0,0,0,.45);
+  opacity:0; transform:translateY(3px); transition:opacity .14s, transform .14s; }
+.card:hover .dnActs, .dnActs:focus-within, .dnActs.busy { opacity:1; transform:translateY(0); }
+.denoiseBtn { flex:1; height:28px; padding:0 6px; border:0; background:transparent; color:var(--text);
+  font-size:11.5px; cursor:pointer; white-space:nowrap; transition:background .12s, color .12s; }
+.denoiseBtn + .denoiseBtn { border-left:1px solid rgba(255,255,255,.1); }
+.denoiseBtn:hover:not(:disabled) { background:rgba(52,211,153,.18); color:var(--acc); }
+.denoiseBtn.pro:hover:not(:disabled) { background:rgba(56,189,248,.18); color:#7dd3fc; }
 .denoiseBtn:disabled { opacity:.75; cursor:wait; color:var(--acc); }
 .card img.masked { filter: blur(18px) brightness(.55) saturate(.6); }
-.card.fav .meta > span:first-child::before { content: "★ "; color: #fbbf24; }
+.card.fav .metaName .fname::before { content: "★ "; color: #fbbf24; }
 body.masked .card img { cursor:pointer; }
 .maskBtn { font-size:12px; font-weight:600; padding:5px 12px; border-radius:999px;
   border:1px solid var(--line); background:var(--panel2); color:var(--muted); cursor:pointer; }
@@ -172,9 +169,14 @@ body.masked .card img { cursor:pointer; }
 .chip.on { color:#fbbf24; border-color:#fbbf24; background:rgba(251,191,36,.08); }
 .maskBtn.on { background:var(--acc); border-color:var(--acc); color:#0b1512; }
 .card .meta { font-size:11.5px; color:var(--muted); display:flex; justify-content:space-between; gap:6px; overflow:hidden; white-space:nowrap;
-  align-items:baseline; }
-.card .meta span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; }
-.card .meta span:last-child { white-space:nowrap; flex-shrink:0; }
+  align-items:center; }
+.card .metaName { display:flex; align-items:center; gap:5px; overflow:hidden; min-width:0; }
+.card .metaName .fname { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.card .meta > span:last-child { white-space:nowrap; flex-shrink:0; }
+.dnTag { flex-shrink:0; font-size:10px; font-weight:600; letter-spacing:.3px; line-height:1.4;
+  padding:0 5px; border-radius:4px;
+  color:var(--acc); background:rgba(52,211,153,.12); border:1px solid rgba(52,211,153,.32); }
+.dnTag.pro { color:#7dd3fc; background:rgba(56,189,248,.12); border-color:rgba(56,189,248,.35); }
 .card .ops { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
 .card.pick .ops { grid-template-columns:1fr; }
 .card .ops a { text-align:center; padding:6px 0; border-radius:7px; background:var(--panel2);

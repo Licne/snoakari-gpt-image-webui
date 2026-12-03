@@ -816,21 +816,20 @@ function card(im, useThumb){
   const tip = im.meta && im.meta.prompt ? ` title="${escHtml(im.meta.prompt.slice(0, 180))}"` : '';
   const isPro = Boolean((im.meta && im.meta.denoise_mode === 'precise') || /_denoise_pro(?:-\d+)?\./i.test(im.name || ''));
   const isDn = isPro || Boolean((im.meta && im.meta.denoised_from) || /_denoise(?:-\d+)?\./i.test(im.name || ''));
-  const dnBadge = isDn
-    ? `<span class="dnBadge${isPro ? ' pro' : ''}" title="${escHtml(im.meta && im.meta.denoised_from ? '降噪自 ' + im.meta.denoised_from : '降噪生成图')}">${isPro ? '✨ 精修降噪' : '✨ 降噪'}</span>`
+  const dnTag = isDn
+    ? `<span class="dnTag${isPro ? ' pro' : ''}" title="${escHtml(im.meta && im.meta.denoised_from ? '降噪自 ' + im.meta.denoised_from : '降噪生成图')}">${isPro ? '精修' : '降噪'}</span>`
     : '';
   const dnBtn = denoiseReady
-    ? `<div class="dnActs"><button type="button" class="denoiseBtn" onclick="event.stopPropagation();denoiseImage('${nJs}', this)" title="一键快速降噪（保留原图）">降噪</button><button type="button" class="denoiseBtn pro" onclick="event.stopPropagation();openPreciseDenoise('${nJs}','${uJs}', this)" title="打开 denoise-webui 精细编辑，导出后自动回传">精确降噪</button></div>`
+    ? `<div class="dnActs"><button type="button" class="denoiseBtn" onclick="event.stopPropagation();denoiseImage('${nJs}', this)" title="一键快速降噪（保留原图）">✦ 降噪</button><button type="button" class="denoiseBtn pro" onclick="event.stopPropagation();openPreciseDenoise('${nJs}','${uJs}', this)" title="打开 denoise-webui 精细编辑，导出后自动回传">◎ 精确降噪</button></div>`
     : '';
   return `<div class="card${im.fav?' fav':''}" data-name="${n}">
     <div class="cardImgWrap">
       <img ${imgAttr} data-full="${u}" loading="lazy" decoding="async"${tip}>
       <button type="button" class="trashBtn" onclick="event.stopPropagation();moveToTrash('${nJs}')" title="移入回收站">🗑</button>
       <button type="button" class="favStar" onclick="event.stopPropagation();toggleFav('${nJs}')" title="${im.fav?'取消收藏':'收藏'}">${im.fav?'★':'☆'}</button>
-      ${dnBadge}
       ${dnBtn}
     </div>
-    <div class="meta"><span>${n}</span><span><span class="dims">${dimTxt}</span>${kb?' · '+kb:''}</span></div>
+    <div class="meta"><span class="metaName">${dnTag}<span class="fname">${n}</span></span><span><span class="dims">${dimTxt}</span>${kb?' · '+kb:''}</span></div>
     <div class="ops">
       <a href="javascript:void(0)" onclick="renameImage('${nJs}')">重命名</a>
       <a href="javascript:void(0)" onclick="addAsInput('${uJs}','${nJs}')">引用</a>
@@ -949,7 +948,7 @@ async function renameImage(name){
     // 同名卡片可能出现在工作区/历史/作品管理（含从历史添加的选择卡），各元素做防御式更新
     document.querySelectorAll('.card[data-name="' + CSS.escape(name) + '"]').forEach(el => {
       el.dataset.name = j.name;
-      const meta = el.querySelector('.meta span'); if (meta) meta.textContent = j.name;
+      const meta = el.querySelector('.meta .fname') || el.querySelector('.meta span'); if (meta) meta.textContent = j.name;
       const img = el.querySelector('img');
       if (img){ img.src = j.url; img.dataset.full = j.url; }
       const dl = el.querySelector('a[download]');
