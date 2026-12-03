@@ -2,7 +2,7 @@
 
 # SnoAkari gpt-image WebUI
 
-[![Version](https://img.shields.io/badge/version-2.3.0-green)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.3.1-green)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/)
 
@@ -47,7 +47,7 @@ Windows 双击 `启动WebUI.bat` 即可，浏览器自动打开 http://127.0.0.1
 - 大图流畅浏览：浏览器端 IndexedDB 缩略图缓存 + 自动无限滚动，配合 HTTP ETag 缓存，2K/4K 图库滑动顺滑
 - 隐私遮罩：上班摸鱼模糊全部预览图，单击单张切换，双击放大查看
 - 快捷引用改图：历史记录、灯箱与作品管理页均可一键把图加入改图输入列表
-- 二次元一键降噪（可选插件）：在 ⚙ 设置填写本地 [gpt-anime-denoise](https://github.com/CXP-2024/gpt-anime-denoise) 目录后，历史卡片与灯箱自动出现「✨ 降噪」按钮，调用对方独立 `.venv` 去除 GPT 二次元鱼鳞噪点并另存新图（保留原图与提示词记录），不影响本项目零依赖特性
+- 二次元一键降噪 & 精确降噪（可选插件）：在 ⚙ 设置填写本地 [gpt-anime-denoise](https://github.com/CXP-2024/gpt-anime-denoise) 目录后，卡片与灯箱自动出现「降噪」与「精确降噪」按钮——「降噪」直接一键去噪另存新图；「精确降噪」自动复制原图到剪贴板并打开 `denoise-webui`（按 `Ctrl+V` 即可导入局部精修），导出后自动回传到本库；所有降噪结果均带专属「✨ 降噪 / ✨ 精修降噪」角标并保留原图与提示词记录
 - AI Agent 接口与配套 Skill：内置本机回环专用的 `/api/agent/*` 接口与 [skill/gpt-image-webui-caller/](skill/gpt-image-webui-caller/SKILL.md)（零依赖 CLI），支持生图前零 Token 并发探活择优、有边界换组重试（硬封顶 ≤ 2 次）、不兼容参数自动过滤并提示，以及与 `data/` 彻底隔离的 `exports/agent/` 交付目录，让 AI 安全调用本地中转站生图/改图且不接触密钥与私有图库
 
 ## 常见问题

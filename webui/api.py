@@ -132,6 +132,10 @@ class ApiMixin(BaseHTTPRequestHandler):
                              "denoise_ready": DN.check_status()["ready"]})
         elif self.path == "/api/denoise/status":
             self._send(200, DN.check_status())
+        elif self.path.startswith("/api/denoise/poll"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            since = (qs.get("since") or ["0"])[0]
+            self._send(200, DN.poll_precise_imports(since))
         elif self.path == "/api/groups":
             cfg = self.server.app_config
             gs = [{"name": g["name"], "base_url": g["base_url"],
@@ -738,6 +742,22 @@ class ApiMixin(BaseHTTPRequestHandler):
                 self._send(200, {"error": str(e)})
             except Exception as e:
                 log(f"降噪失败：{type(e).__name__}: {e}")
+                self._send(200, {"error": f"{type(e).__name__}: {e}"})
+            return
+
+        if path == "/api/denoise/open":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                p = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                res = DN.open_precise_denoise(
+                    p.get("name"),
+                    proxy=self.server.app_config.get("proxy") or "",
+                )
+                self._send(200, res)
+            except ValueError as e:
+                self._send(200, {"error": str(e)})
+            except Exception as e:
+                log(f"打开精确降噪失败：{type(e).__name__}: {e}")
                 self._send(200, {"error": f"{type(e).__name__}: {e}"})
             return
 

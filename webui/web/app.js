@@ -249,21 +249,30 @@ function lbRenderCur(){
     $('lbBar').style.display = 'flex';
     const cardEl = document.querySelector('.card[data-name="' + CSS.escape(cur.name) + '"]');
     if (cardEl) cur.fav = cardEl.classList.contains('fav');
-    $('lbInfo').textContent = cur.name + (cur.dims && cur.dims !== '…' ? ' · ' + cur.dims : '')
+    const meta = _metaMap.get(cur.name);
+    const dnTag = (meta && meta.denoised_from)
+      ? (meta.denoise_mode === 'precise' ? ' [精修降噪]' : ' [降噪]')
+      : (/_denoise_pro(?:-\d+)?\./i.test(cur.name) ? ' [精修降噪]' : (/_denoise(?:-\d+)?\./i.test(cur.name) ? ' [降噪]' : ''));
+    $('lbInfo').textContent = cur.name + dnTag + (cur.dims && cur.dims !== '…' ? ' · ' + cur.dims : '')
       + (multi ? ` (${lbIdx + 1}/${lbList.length})` : '');
     const fb = $('lbFavBtn');
     fb.textContent = cur.fav ? '★ 已收藏' : '☆ 收藏';
     fb.classList.toggle('on', cur.fav);
-    const db = $('lbDenoiseBtn');
+    const db = $('lbDenoiseBtn'), pb = $('lbPreciseBtn');
     if (db) db.style.display = denoiseReady ? '' : 'none';
-    const meta = _metaMap.get(cur.name);
+    if (pb) pb.style.display = denoiseReady ? '' : 'none';
     const pEl = $('lbPrompt'), rBtn = $('lbReuseBtn');
     if (meta && meta.prompt){
       const tags = [meta.mode === 'edit' ? '改图' : '文生图', meta.model, meta.size,
-        meta.quality && meta.quality !== 'auto' ? '画质 ' + meta.quality : ''].filter(Boolean).join(' · ');
+        meta.quality && meta.quality !== 'auto' ? '画质 ' + meta.quality : '',
+        meta.denoised_from ? '降噪自 ' + meta.denoised_from : ''].filter(Boolean).join(' · ');
       pEl.innerHTML = `<span class="lbMetaTag">${escHtml(tags)}</span>${escHtml(meta.prompt)}`;
       pEl.style.display = '';
       if (rBtn) rBtn.style.display = '';
+    } else if (meta && meta.denoised_from){
+      pEl.innerHTML = `<span class="lbMetaTag">${meta.denoise_mode === 'precise' ? '精修降噪' : '快速降噪'} · 源自 ${escHtml(meta.denoised_from)}</span>`;
+      pEl.style.display = '';
+      if (rBtn) rBtn.style.display = 'none';
     } else {
       pEl.style.display = 'none';
       if (rBtn) rBtn.style.display = 'none';
@@ -805,14 +814,20 @@ function card(im, useThumb){
     : `src="${u}"`;
   const dimTxt = cached && cached.w ? `${cached.w}×${cached.h}` : '…';
   const tip = im.meta && im.meta.prompt ? ` title="${escHtml(im.meta.prompt.slice(0, 180))}"` : '';
+  const isPro = Boolean((im.meta && im.meta.denoise_mode === 'precise') || /_denoise_pro(?:-\d+)?\./i.test(im.name || ''));
+  const isDn = isPro || Boolean((im.meta && im.meta.denoised_from) || /_denoise(?:-\d+)?\./i.test(im.name || ''));
+  const dnBadge = isDn
+    ? `<span class="dnBadge${isPro ? ' pro' : ''}" title="${escHtml(im.meta && im.meta.denoised_from ? '降噪自 ' + im.meta.denoised_from : '降噪生成图')}">${isPro ? '✨ 精修降噪' : '✨ 降噪'}</span>`
+    : '';
   const dnBtn = denoiseReady
-    ? `<button type="button" class="denoiseBtn" onclick="event.stopPropagation();denoiseImage('${nJs}', this)" title="二次元去噪（保留原图）">✨ 降噪</button>`
+    ? `<div class="dnActs"><button type="button" class="denoiseBtn" onclick="event.stopPropagation();denoiseImage('${nJs}', this)" title="一键快速降噪（保留原图）">降噪</button><button type="button" class="denoiseBtn pro" onclick="event.stopPropagation();openPreciseDenoise('${nJs}','${uJs}', this)" title="打开 denoise-webui 精细编辑，导出后自动回传">精确降噪</button></div>`
     : '';
   return `<div class="card${im.fav?' fav':''}" data-name="${n}">
     <div class="cardImgWrap">
       <img ${imgAttr} data-full="${u}" loading="lazy" decoding="async"${tip}>
       <button type="button" class="trashBtn" onclick="event.stopPropagation();moveToTrash('${nJs}')" title="移入回收站">🗑</button>
       <button type="button" class="favStar" onclick="event.stopPropagation();toggleFav('${nJs}')" title="${im.fav?'取消收藏':'收藏'}">${im.fav?'★':'☆'}</button>
+      ${dnBadge}
       ${dnBtn}
     </div>
     <div class="meta"><span>${n}</span><span><span class="dims">${dimTxt}</span>${kb?' · '+kb:''}</span></div>
@@ -960,7 +975,9 @@ async function moveToTrash(name){
 async function denoiseImage(name, btn){
   if (btn && btn.disabled) return;
   const oldTxt = btn ? btn.textContent : '';
-  if (btn){ btn.disabled = true; btn.classList.add('busy'); btn.textContent = '降噪中…'; }
+  const wrap = btn && btn.closest('.dnActs');
+  if (btn){ btn.disabled = true; btn.textContent = '降噪中…'; }
+  if (wrap) wrap.classList.add('busy');
   logMsg('正在降噪处理中（首次运行需下载模型，请稍候）…');
   try{
     const j = await post('/api/denoise/run', { name }).catch(() => ({ error: '请求失败' }));
@@ -974,12 +991,75 @@ async function denoiseImage(name, btn){
     }
     logMsg(`降噪完成：${j.name}（耗时 ${j.elapsed}s）`);
   } finally {
-    if (btn){ btn.disabled = false; btn.classList.remove('busy'); btn.textContent = oldTxt; }
+    if (btn){ btn.disabled = false; btn.textContent = oldTxt; }
+    if (wrap) wrap.classList.remove('busy');
   }
 }
 function lbDenoise(){
   const cur = lbList[lbIdx];
   if (cur && cur.name) denoiseImage(cur.name, $('lbDenoiseBtn'));
+}
+async function copyImgToClipboard(url){
+  if (!navigator.clipboard || typeof ClipboardItem === 'undefined') return false;
+  try{
+    const blob = await (await fetch(url)).blob();
+    let pngBlob = blob;
+    if (blob.type !== 'image/png'){
+      const bmp = await createImageBitmap(blob);
+      const cv = document.createElement('canvas');
+      cv.width = bmp.width; cv.height = bmp.height;
+      cv.getContext('2d').drawImage(bmp, 0, 0);
+      bmp.close();
+      pngBlob = await new Promise(r => cv.toBlob(b => r(b), 'image/png'));
+    }
+    if (!pngBlob) return false;
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+    return true;
+  }catch(e){ return false; }
+}
+let _preciseTimer = null, _preciseCursor = 0;
+function startPrecisePoll(cursor){
+  _preciseCursor = cursor || 0;
+  if (_preciseTimer) clearInterval(_preciseTimer);
+  _preciseTimer = setInterval(async () => {
+    try{
+      const j = await (await fetch('/api/denoise/poll?since=' + _preciseCursor, { cache: 'no-store' })).json();
+      if (j.items && j.items.length){
+        _preciseCursor = j.cursor;
+        j.items.forEach(it => { if (it.name && it.meta) _metaMap.set(it.name, it.meta); });
+        loadHistory();
+        const last = j.items[j.items.length - 1];
+        logMsg(`精确降噪已自动回传：${last.name}`);
+      }
+      if (!j.active){ clearInterval(_preciseTimer); _preciseTimer = null; }
+    }catch(e){}
+  }, 2000);
+}
+async function openPreciseDenoise(name, url, btn){
+  if (btn && btn.disabled) return;
+  const oldTxt = btn ? btn.textContent : '';
+  const wrap = btn && btn.closest('.dnActs');
+  if (btn){ btn.disabled = true; btn.textContent = '启动中…'; }
+  if (wrap) wrap.classList.add('busy');
+  try{
+    const [copied, j] = await Promise.all([
+      copyImgToClipboard(url),
+      post('/api/denoise/open', { name }).catch(() => ({ error: '请求失败' })),
+    ]);
+    if (j.error){ logMsg('打开精确降噪失败：' + j.error, true); return; }
+    window.open(j.url, '_blank');
+    startPrecisePoll(j.cursor);
+    logMsg(copied
+      ? '已复制原图到剪贴板：在降噪页按 Ctrl+V 导入，导出后自动回传'
+      : '已打开精确降噪页：导入编辑后导出将自动回传');
+  } finally {
+    if (btn){ btn.disabled = false; btn.textContent = oldTxt; }
+    if (wrap) wrap.classList.remove('busy');
+  }
+}
+function lbPreciseDenoise(){
+  const cur = lbList[lbIdx];
+  if (cur && cur.name) openPreciseDenoise(cur.name, cur.url, $('lbPreciseBtn'));
 }
 
 
