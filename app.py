@@ -13,6 +13,7 @@ SnoAkari gpt-image WebUI v2 启动入口
     webui/server.py   服务器与路由组装
     webui/api.py      /api/* 端点
     webui/agent.py    Agent 本机回环接口（探活/有限重试/交付隔离）
+    webui/denoise.py  可选外部二次元降噪桥接（gpt-anime-denoise）
     webui/generate.py 生成核心（上游调用/落盘/后台重跑）
     webui/jobs.py     任务注册表与中止
     webui/network.py  出站网络（代理/证书兜底）

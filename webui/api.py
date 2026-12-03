@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler
 
 from . import agent as AG
 from . import collections as CL
+from . import denoise as DN
 from .generate import do_generate, run_bg_generate
 from .jobs import (_ACTIVE_JOBS, _BG_JOBS, _JOBS_LOCK, _bg_register,
                    _bg_finish, _kill_response)
@@ -127,7 +128,10 @@ class ApiMixin(BaseHTTPRequestHandler):
                              "qualities": QUALITIES, "backgrounds": BACKGROUNDS,
                              "formats": FORMATS, "moderations": MODERATIONS,
                              "group": cfg.get("group") or "",
-                             "groups": [g["name"] for g in (cfg.get("groups") or [])]})
+                             "groups": [g["name"] for g in (cfg.get("groups") or [])],
+                             "denoise_ready": DN.check_status()["ready"]})
+        elif self.path == "/api/denoise/status":
+            self._send(200, DN.check_status())
         elif self.path == "/api/groups":
             cfg = self.server.app_config
             gs = [{"name": g["name"], "base_url": g["base_url"],
@@ -705,6 +709,36 @@ class ApiMixin(BaseHTTPRequestHandler):
                 for k in [k for k, v in _BG_JOBS.items() if v["status"] != "running"]:
                     _BG_JOBS.pop(k, None)
             self._send(200, {"ok": True})
+            return
+
+        if path == "/api/denoise/config":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                p = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                st = DN.save_denoise_config(p.get("dir", ""), p.get("method", "esrgan60_l0"), p.get("l0", 0.001))
+                self._send(200, {"ok": True, "status": st})
+            except ValueError as e:
+                self._send(200, {"error": str(e)})
+            except Exception as e:
+                self._send(200, {"error": f"{type(e).__name__}: {e}"})
+            return
+
+        if path == "/api/denoise/run":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                p = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                res = DN.run_denoise(
+                    p.get("name"),
+                    method=p.get("method") or None,
+                    l0=p.get("l0"),
+                    proxy=self.server.app_config.get("proxy") or "",
+                )
+                self._send(200, res)
+            except ValueError as e:
+                self._send(200, {"error": str(e)})
+            except Exception as e:
+                log(f"降噪失败：{type(e).__name__}: {e}")
+                self._send(200, {"error": f"{type(e).__name__}: {e}"})
             return
 
         if path == "/api/agent/generate":

@@ -177,6 +177,7 @@
     <div class="lbActs">
       <button id="lbFavBtn" onclick="lbFav()">☆ 收藏</button>
       <button id="lbReuseBtn" style="display:none" onclick="lbReuse()">复用参数</button>
+      <button id="lbDenoiseBtn" style="display:none" onclick="lbDenoise()">✨ 降噪</button>
       <button onclick="lbQuote()">引用改图</button>
       <button onclick="lbExport()">导出</button>
       <button class="lbDel" onclick="lbTrash()">移入回收站</button>
@@ -249,6 +250,27 @@
       <button onclick="fetchModels()">从接口拉取模型列表</button>
       <button class="primary" onclick="saveAllGroups()">保存全部分组</button>
     </div>
+
+    <div class="sect">
+      <div class="t">✨ 二次元降噪插件（gpt-anime-denoise，可选）</div>
+      <label>工具目录 <small>（需已在该目录运行 setup_env.py 创建 .venv）</small></label>
+      <input type="text" id="dnDir" placeholder="例如 C:\Programs\gpt-anime-denoise">
+      <div class="row">
+        <div>
+          <label>降噪方案</label>
+          <select id="dnMethod"></select>
+        </div>
+        <div>
+          <label>L0 强度 <small>(0~0.1，0=跳过)</small></label>
+          <input type="text" id="dnL0" placeholder="0.001">
+        </div>
+      </div>
+      <div class="btns" style="margin:8px 0 4px">
+        <button onclick="saveDenoiseSettings()">保存降噪配置</button>
+      </div>
+      <div class="hint" id="dnStatus"></div>
+    </div>
+
     <div class="btns">
       <button onclick="closeSettings()">关闭</button>
     </div>

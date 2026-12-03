@@ -6,6 +6,7 @@
 - **配套 Skill**（`skill/gpt-image-webui-caller/`）：零依赖 CLI 客户端（`info` / `probe` / `generate` / `edit`），支持 `--prompt-file`、`--extra-param` / `--extra-json` 透传扩展参数；服务未启动时支持以**可见独立控制台窗口**自动拉起（不隐藏后台进程）或引导用户提供路径
 - **轻量参数兼容与透明回报**：遇到明确不兼容参数（如改图 `background`、`png` 压缩率、`jpeg` 透明底、非 `gpt-image` 专属参数）自动忽略并正常出图，返回 `sent_params` 与 `ignored_params`
 - **URL 结果下载容错 & 非 JSON 原文保留**：结果直链下载失败自动重试 3 次，非 JSON 上游响应保留前 500 字符原文便于排查
+- **可选二次元降噪桥接（gpt-anime-denoise）**：新增 `webui/denoise.py` 与 `/api/denoise/*`，在 ⚙ 设置填写外部工具目录后自动 AST 解析其 `METHODS` 方案列表，卡片与灯箱出现「✨ 降噪」按钮，通过子进程调用对方独立 `.venv` 去除二次元鱼鳞纹理，另存 `_denoise.png` 并继承原图元数据
 
 ## 2.2.13（2026-11-26）
 

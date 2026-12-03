@@ -1,5 +1,6 @@
 let mode = 'gen', files = [], maskFile = null;
 let genAbort = null, genJobId = '', genBgNow = false, genBusy = false;
+let denoiseReady = false;
 const $ = id => document.getElementById(id);
 const escHtml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -93,6 +94,7 @@ const MODEL_NOTES = {
   }catch(e){}
 
   $('model').value = m0;
+  denoiseReady = !!cfg.denoise_ready;
   onModelChange(); onSizeChange(); onFormatChange();
   updatePromptCnt();
   loadHistory();
@@ -252,6 +254,8 @@ function lbRenderCur(){
     const fb = $('lbFavBtn');
     fb.textContent = cur.fav ? '★ 已收藏' : '☆ 收藏';
     fb.classList.toggle('on', cur.fav);
+    const db = $('lbDenoiseBtn');
+    if (db) db.style.display = denoiseReady ? '' : 'none';
     const meta = _metaMap.get(cur.name);
     const pEl = $('lbPrompt'), rBtn = $('lbReuseBtn');
     if (meta && meta.prompt){
@@ -801,11 +805,15 @@ function card(im, useThumb){
     : `src="${u}"`;
   const dimTxt = cached && cached.w ? `${cached.w}×${cached.h}` : '…';
   const tip = im.meta && im.meta.prompt ? ` title="${escHtml(im.meta.prompt.slice(0, 180))}"` : '';
+  const dnBtn = denoiseReady
+    ? `<button type="button" class="denoiseBtn" onclick="event.stopPropagation();denoiseImage('${nJs}', this)" title="二次元去噪（保留原图）">✨ 降噪</button>`
+    : '';
   return `<div class="card${im.fav?' fav':''}" data-name="${n}">
     <div class="cardImgWrap">
       <img ${imgAttr} data-full="${u}" loading="lazy" decoding="async"${tip}>
       <button type="button" class="trashBtn" onclick="event.stopPropagation();moveToTrash('${nJs}')" title="移入回收站">🗑</button>
       <button type="button" class="favStar" onclick="event.stopPropagation();toggleFav('${nJs}')" title="${im.fav?'取消收藏':'收藏'}">${im.fav?'★':'☆'}</button>
+      ${dnBtn}
     </div>
     <div class="meta"><span>${n}</span><span><span class="dims">${dimTxt}</span>${kb?' · '+kb:''}</span></div>
     <div class="ops">
@@ -949,6 +957,30 @@ async function moveToTrash(name){
   logMsg('已移入回收站（可在作品管理中还原）');
   return true;
 }
+async function denoiseImage(name, btn){
+  if (btn && btn.disabled) return;
+  const oldTxt = btn ? btn.textContent : '';
+  if (btn){ btn.disabled = true; btn.classList.add('busy'); btn.textContent = '降噪中…'; }
+  logMsg('正在降噪处理中（首次运行需下载模型，请稍候）…');
+  try{
+    const j = await post('/api/denoise/run', { name }).catch(() => ({ error: '请求失败' }));
+    if (j.error){ logMsg('降噪失败：' + j.error, true); return; }
+    if (j.name && j.meta) _metaMap.set(j.name, j.meta);
+    loadHistory();
+    if ($('lb').style.display === 'flex' && lbIdx >= 0){
+      lbList.splice(lbIdx + 1, 0, { url: j.url, name: j.name, fav: false, dims: '', isTrash: false });
+      lbIdx++;
+      lbRenderCur();
+    }
+    logMsg(`降噪完成：${j.name}（耗时 ${j.elapsed}s）`);
+  } finally {
+    if (btn){ btn.disabled = false; btn.classList.remove('busy'); btn.textContent = oldTxt; }
+  }
+}
+function lbDenoise(){
+  const cur = lbList[lbIdx];
+  if (cur && cur.name) denoiseImage(cur.name, $('lbDenoiseBtn'));
+}
 
 
 /* ---------- 中转站分组管理 ---------- */
@@ -956,14 +988,45 @@ let editGroups = [], editActive = '', gi = 0;
 function closeSettings(){ $('settingsModal').style.display = 'none'; }
 async function openSettings(){
   try{
-    const s = await (await fetch('/api/groups')).json();
+    const [s, dn] = await Promise.all([
+      fetch('/api/groups').then(r => r.json()),
+      fetch('/api/denoise/status').then(r => r.json()).catch(() => null),
+    ]);
     editGroups = (s.groups||[]).map(g => ({ name:g.name, base_url:g.base_url, api_key:'',
       has_key:g.has_key, key_masked:g.key_masked, models:(g.models||[]).slice(), proxy:g.proxy||'' }));
     editActive = s.active || '';
     gi = Math.max(0, editGroups.findIndex(g => g.name === editActive));
     renderGroupEditor();
+    if (dn) renderDenoiseSettings(dn);
   }catch(e){ logMsg('读取分组失败：' + e, true); }
   $('settingsModal').style.display = 'flex';
+}
+function renderDenoiseSettings(dn){
+  if ($('dnDir')) $('dnDir').value = dn.dir || '';
+  if ($('dnMethod')){
+    $('dnMethod').innerHTML = (dn.methods || []).map(m =>
+      `<option value="${escHtml(m.id)}">${escHtml(m.label)}</option>`).join('');
+    $('dnMethod').value = dn.method || 'esrgan60_l0';
+  }
+  if ($('dnL0')) $('dnL0').value = dn.l0 !== undefined ? String(dn.l0) : '0.001';
+  if ($('dnStatus')){
+    $('dnStatus').textContent = dn.ready ? `状态：✓ ${dn.message}` : `状态：${dn.message || '未就绪'}`;
+    $('dnStatus').style.color = dn.ready ? 'var(--acc)' : (dn.configured ? '#f87171' : '');
+  }
+}
+async function saveDenoiseSettings(){
+  const dir = ($('dnDir') ? $('dnDir').value : '').trim();
+  const method = $('dnMethod') ? $('dnMethod').value : 'esrgan60_l0';
+  const l0 = ($('dnL0') ? $('dnL0').value : '0.001').trim();
+  const j = await post('/api/denoise/config', { dir, method, l0 }).catch(() => ({ error: '请求失败' }));
+  if (j.error){
+    if ($('dnStatus')){ $('dnStatus').textContent = '保存失败：' + j.error; $('dnStatus').style.color = '#f87171'; }
+    return;
+  }
+  denoiseReady = !!(j.status && j.status.ready);
+  if (j.status) renderDenoiseSettings(j.status);
+  loadHistory();
+  logMsg(denoiseReady ? '降噪插件已启用' : '降噪配置已保存');
 }
 function toggleKeyVis(){
   const inp = $('grpKey'), btn = $('grpKeyEye');
